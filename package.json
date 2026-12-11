@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-no-workspace",
-  "version": "1.5.7",
+  "version": "1.6.0",
   "description": "Start and detach standalone chats without a mandatory workspace in DeepSeek Harness while preserving the native workspace UI.",
   "type": "module",
   "main": "lib/index.js",
@@ -39,7 +39,7 @@
     "pretest": "npm run build",
     "prepack": "npm run build",
     "prepublishOnly": "node scripts/check-publish-source.mjs",
-    "test": "node scripts/build-client.mjs --check && node test/index.test.mjs && node test/robustness.test.mjs && node --test test/client-loading.test.mjs && node --test test/persistence.test.mjs && node --test test/client-interactions.test.mjs && node --test test/acceptance-fixture.test.mjs",
+    "test": "node scripts/build-client.mjs --check && node test/index.test.mjs && node test/robustness.test.mjs && node test/directory.test.mjs && node test/migration.test.mjs && node --test test/client-loading.test.mjs && node --test test/config-form.test.mjs && node --test test/persistence.test.mjs && node --test test/client-interactions.test.mjs && node --test test/acceptance-fixture.test.mjs",
     "test:e2e": "node scripts/build-client.mjs && node scripts/e2e/acceptance.mjs",
     "check:package": "node scripts/check-package.mjs",
     "check:release": "node scripts/verify-release.mjs",
@@ -69,7 +69,8 @@
     "react-dom": "^18.3.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh": ">=0.2.0-rc.2 <0.3.0-0 || 0.2.1-rc.2 || 0.2.1-rc.5 || 0.2.2-rc.1 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5 || 0.2.3-alpha.1 || 0.2.3-alpha.2 || 0.2.3-alpha.3"
+    "@deepseek-ai/dsh": ">=0.2.0-rc.2 <0.3.0-0 || 0.2.1-rc.2 || 0.2.1-rc.5 || 0.2.2-rc.1 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5 || 0.2.3-alpha.1 || 0.2.3-alpha.2 || 0.2.3-alpha.3",
+    "@deepseek-ai/schemastery": ">=3.18.3 <4.0.0"
   },
   "engines": {
     "dsh": ">=0.2.0-rc.2 <0.3.0-0 || 0.2.1-rc.2 || 0.2.1-rc.5 || 0.2.2-rc.1 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5 || 0.2.3-alpha.1 || 0.2.3-alpha.2 || 0.2.3-alpha.3"

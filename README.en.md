@@ -53,12 +53,45 @@ Restart DSH after installing or upgrading so both host and client code reload.
 - **Keep the native sidebar** — adapt the shared creation action while retaining DSH's components and shortcut dispatch.
 - **Never invent a folder** — hide only the synthetic “Ungrouped” container while separating standalone conversations from workspaces above with a localized “No Workspace” / “无工作区” heading in the native style and section spacing. Preserve native status slots so blank, populated, and running conversation titles align.
 - **Preserve conversation data** — detaching updates only workspace indexes, keeping events, drafts, and context intact.
-- **Use a neutral working directory** — new standalone conversations start from the user's home directory.
+- **Use a neutral working directory** — new standalone conversations start from a `DSH_NO_WORKSPACE` folder under the account's Documents directory (created when missing); the `directory` configuration replaces that default (see **Configuration**).
 - **Respect the current language** — the UI follows DSH with “No Workspace” or “无工作区”.
 
 ## How it works
 
 The host adds small endpoints for standalone creation and lossless detaching. The client changes only three behaviors: global session creation, the composer gate for standalone sessions, and the native workspace picker. Icons, disclosure arrows, menu placement, and session rows continue to use DSH's native layout and interactions.
+
+## Configuration
+
+The plugin declares one configuration field, `directory`: the working directory for standalone conversations.
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `directory` | empty | When empty, a `DSH_NO_WORKSPACE` folder under the account's Documents directory is used and created when missing. A fully qualified path replaces that default; it is validated and created on first use. When the system Documents directory cannot be resolved or made usable, the plugin falls back to `DSH_NO_WORKSPACE` under the home directory. |
+
+`directory` is a volatile field: edits apply without restarting the plugin. Ways to set it:
+
+- Plugin Manager: the configuration form renders inline on the bundle detail page and again on the component row's detail page (the row gains a configure control). It offers Save and Restore default; saving writes the profile and applies immediately.
+- Edit the profile's `cordis.patch.yml` with an id-targeted override:
+
+```yaml
+- id: no-workspace
+  name: dsh-plugin-no-workspace
+  config:
+    directory: 'D:\dsh-scratch'
+```
+
+The configuration schema depends on `@deepseek-ai/schemastery` (peer dependency, `>=3.18.3 <4.0.0`); DSH hosts ship this package, so nothing extra is installed.
+
+### Directory migration
+
+The plugin remembers the last directory it actually used in `$DSH_HOME/storages/dsh-plugin-no-workspace/state.json`. When the directory changes (a configuration edit, across a host restart), the next standalone session creation moves the previous directory's top-level contents into the new one:
+
+- Conflicting entries are never overwritten: an entry whose name already exists in the new directory stays there, the old entry remains in place, and the migration report lists it as skipped.
+- The previous directory itself is retained, never deleted: existing sessions still point at it. Delete it manually once it is empty.
+- Migration is best effort: one failing entry does not stop the others and does not block session creation; failure reasons go into the migration report.
+- The migration report is readable at `GET /no-workspace/status`, including the moved, skipped, and failed entry lists.
+
+Note: existing sessions record their working directory in the session header, which migration does not rewrite. Old sessions keep running in the old directory; new sessions use the new one. To move an old session, use the `working_directory` tool.
 
 ## Verification
 
@@ -73,6 +106,8 @@ Automated tests cover host behavior, the DSH 0.2 navigation contract, and persis
 ## Compatibility
 
 Unreleased (current source) adds official DSH `0.2.3-alpha.3` to the peer and engine ranges for strict npm installs, keeping every previously supported host. Like alpha.2, this host requires Node `^24.22.3 || >=26.13.1`. alpha.3 introduces side conversations (`/side`). Standalone chat reuse is now limited to ordinary sessions without an `origin`, so a blank side conversation is never reused as a standalone chat or opened in the main view; side-chat composers and pickers stay native. Windows CI now tests the packed plugin on alpha.3 as well as alpha.2 with Node `24.22.3`. The browser acceptance script compares the workspace path after resolving it to its real path, which fixes the alpha CI jobs on runners whose temporary folder is a Windows 8.3 short path.
+
+Version `1.6.0`: Standalone conversations no longer use the account home directory. The working directory is now a `DSH_NO_WORKSPACE` folder under the account's Documents directory, created when missing, falling back to `DSH_NO_WORKSPACE` under the home directory when Documents cannot be resolved or made usable. Adds a volatile `directory` configuration field that replaces the default with a fully qualified path. Adds directory migration: the last used directory is recorded in `$DSH_HOME/storages/dsh-plugin-no-workspace/state.json`, and when the directory changes, the next session creation moves the previous contents into the new directory, skipping conflicting entries without overwriting, retaining the previous directory, and reporting the migration through `/status`. Adds `@deepseek-ai/schemastery` (`>=3.18.3 <4.0.0`) as a peer dependency for the configuration schema; `.volatile()` exists since schemastery `3.18.3`, which every declared compatible host ships.
 
 Version `1.5.6`: Adds official DSH `0.2.3-alpha.2` to the peer and engine ranges for strict npm installs. This host requires Node `^24.22.3 || >=26.13.1`. Windows CI tests the packed plugin on alpha.2 with Node `24.22.3`. The existing plugin code passed browser acceptance without modification.
 

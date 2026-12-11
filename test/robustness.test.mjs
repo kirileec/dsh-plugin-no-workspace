@@ -1,9 +1,10 @@
 import test, { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { homedir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { EventEmitter } from 'node:events';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   name,
   inject,
@@ -21,6 +22,14 @@ function createTestServer(ctxOverrides = {}) {
       routeHandler = handler;
     },
   };
+
+  // Keep directory resolution hermetic: point the configured working
+  // directory at a fresh temp folder instead of the real Documents folder,
+  // and keep the plugin state file inside a temp DSH home as well.
+  const testDirectory = mkdtempSync(join(tmpdir(), 'no-workspace-test-'));
+  const testHome = mkdtempSync(join(tmpdir(), 'no-workspace-home-'));
+  const previousHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = testHome;
 
   const defaultRegistry = {
     list() {
@@ -66,7 +75,7 @@ function createTestServer(ctxOverrides = {}) {
     ...ctxOverrides,
   };
 
-  apply(ctx);
+  apply(ctx, { directory: testDirectory });
 
   if (!routeHandler) {
     throw new Error('Failed to capture route handler from apply()');
@@ -79,6 +88,7 @@ function createTestServer(ctxOverrides = {}) {
   return {
     server,
     ctx,
+    testDirectory,
     async start() {
       return new Promise((resolve) => {
         server.listen(0, '127.0.0.1', () => {
@@ -88,7 +98,11 @@ function createTestServer(ctxOverrides = {}) {
       });
     },
     async close() {
-      return new Promise((resolve) => server.close(resolve));
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(testDirectory, { recursive: true, force: true });
+      rmSync(testHome, { recursive: true, force: true });
+      if (previousHome === undefined) delete process.env.DSH_HOME;
+      else process.env.DSH_HOME = previousHome;
     },
   };
 }
@@ -838,11 +852,13 @@ describe('Robustness & Security QA Suite: dsh-plugin-no-workspace', () => {
         },
       };
 
-      const result = await createStandaloneSession(ctx);
+      const result = await createStandaloneSession(ctx, undefined, {
+        directory: async () => '/resolved/standalone',
+      });
       assert.equal(result.ok, true);
       assert.match(result.sessionId, /^session-[0-9a-f-]+$/);
       assert.equal(result.sessionId, createdId);
-      assert.equal(createdMeta.cwd, homedir());
+      assert.equal(createdMeta.cwd, '/resolved/standalone');
       assert.equal('agentPreset' in createdMeta, false);
     });
 
@@ -859,11 +875,13 @@ describe('Robustness & Security QA Suite: dsh-plugin-no-workspace', () => {
         },
       };
 
-      const result = await createStandaloneSession(ctx, null);
+      const result = await createStandaloneSession(ctx, null, {
+        directory: async () => '/resolved/standalone',
+      });
       assert.equal(result.ok, true);
       assert.match(result.sessionId, /^session-[0-9a-f-]+$/);
       assert.equal(result.sessionId, createdId);
-      assert.equal(createdMeta.cwd, homedir());
+      assert.equal(createdMeta.cwd, '/resolved/standalone');
       assert.equal('agentPreset' in createdMeta, false);
     });
 
@@ -937,7 +955,9 @@ describe('Robustness & Security QA Suite: dsh-plugin-no-workspace', () => {
           },
         };
 
-        const result = await createStandaloneSession(ctx, { agentPreset: val });
+        const result = await createStandaloneSession(ctx, { agentPreset: val }, {
+          directory: async () => '/resolved/standalone',
+        });
         assert.equal(result.ok, true);
         if (expectIncluded) {
           assert.equal(recordedMeta.agentPreset, val);
@@ -982,7 +1002,9 @@ describe('Robustness & Security QA Suite: dsh-plugin-no-workspace', () => {
         },
       };
 
-      const result = await createStandaloneSession(ctx, { sessionId: 'my-explicit-id' });
+      const result = await createStandaloneSession(ctx, { sessionId: 'my-explicit-id' }, {
+        directory: async () => '/resolved/standalone',
+      });
       assert.equal(result.ok, true);
       assert.equal(result.sessionId, 'my-explicit-id');
     });
@@ -997,7 +1019,7 @@ describe('Robustness & Security QA Suite: dsh-plugin-no-workspace', () => {
       };
 
       await assert.rejects(
-        () => createStandaloneSession(ctx),
+        () => createStandaloneSession(ctx, undefined, { directory: async () => '/resolved/standalone' }),
         /QuotaExceeded: maximum sessions reached/
       );
     });

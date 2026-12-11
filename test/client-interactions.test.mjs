@@ -76,7 +76,7 @@ function harness(t, { request, draftResult = 'applied', locale = 'en' } = {}) {
     } } },
     workspaces: { list: { getSnapshot: () => workspaceSnapshot, subscribe } },
     uiWorkspace,
-    slots: { inject(_name, register) { register(); }, entries: name => entries[name] ? [entries[name]] : [], subscribe: () => () => {} },
+    slots: { inject(_name, register) { register(); }, register: () => () => {}, entries: name => entries[name] ? [entries[name]] : [], subscribe: () => () => {} },
   };
   const disposers = [plugin.apply(ctx)];
   t.after(() => { disposers.reverse().forEach(dispose => dispose()); dom.window.close(); });

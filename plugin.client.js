@@ -7,6 +7,45 @@ const ROUTE = '/no-workspace';
 const NO_WORKSPACE_ID = '::dsh-no-workspace';
 const WRAPPED = Symbol.for('dsh-plugin-no-workspace.wrapped');
 
+// The Plugins page reaches configuration through two slots. Without a
+// registration under these keys the component row gains no configure
+// control and the volatile `directory` field stays invisible.
+const PACKAGE_NAME = 'dsh-plugin-no-workspace';
+const ENTRY_ID = 'no-workspace';
+const ROW_CONFIG_KEY = PACKAGE_NAME + '#' + ENTRY_ID;
+
+const FORM_TEXT = {
+  zh: {
+    title: '无工作区执行目录',
+    hint: '独立会话的执行目录。留空使用文档目录下的 DSH_NO_WORKSPACE 文件夹，缺失时自动创建；改动在下次新建会话时生效，旧目录内容会自动迁移。',
+    placeholder: '完整路径，留空为默认',
+    save: '保存',
+    clear: '恢复默认',
+    saving: '保存中…',
+    saved: '已保存',
+    conflict: '配置已被其他地方修改，重试即可',
+    unavailable: '配置表单不可用：设置服务尚未挂载。',
+    invalid: '需要完整路径，例如 D:\\scratch 或 /home/user/scratch',
+  },
+  en: {
+    title: 'Standalone working directory',
+    hint: 'Working directory for standalone conversations. Empty uses a DSH_NO_WORKSPACE folder under Documents, created when missing; changes apply to the next new conversation and migrate the old contents.',
+    placeholder: 'Fully qualified path; empty for the default',
+    save: 'Save',
+    clear: 'Restore default',
+    saving: 'Saving…',
+    saved: 'Saved',
+    conflict: 'Configuration changed elsewhere; retry',
+    unavailable: 'Configuration form unavailable: the settings service is not mounted.',
+    invalid: 'A fully qualified path is required, e.g. D:\\scratch or /home/user/scratch',
+  },
+};
+
+/** Light client-side pre-check mirroring the host's fully-qualified rule. */
+function isAbsoluteCandidate(value) {
+  return /^(?:[A-Za-z]:[\\/]|\/\/|\/)/.test(value);
+}
+
 const CSS = `
 :root {
   --dsh-nw-folder-off-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7v11a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-7l-2-3H5a2 2 0 0 0-2 2v1z'/%3E%3Cpath d='M3 3l18 18'/%3E%3C/svg%3E");
@@ -63,6 +102,107 @@ button[data-dsh-nw-picker-item] > span:first-child::before {
 /* Keep the native leading status slot, title gap, and overflow-button padding.
    Blank, populated, and running rows then share the same title column, while
    status dots and other native leading decorations remain visible. */
+
+/* Configuration form for the volatile directory field. Styled with DSH's own
+   design tokens so it matches the native settings rhythm in both themes. */
+.dsh-nw-config {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 760px;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+.dsh-nw-config-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-nw-config-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--dsw-radius-md);
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+}
+.dsh-nw-config-input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 1;
+}
+.dsh-nw-config-input:focus {
+  outline: none;
+  border-color: var(--dsw-alias-state-business-primary);
+}
+.dsh-nw-config-input:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.dsh-nw-config-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dsh-nw-config-button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: var(--dsw-radius-sm);
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+}
+.dsh-nw-config-button:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.dsh-nw-config-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.dsh-nw-config-button:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+.dsh-nw-config-button-primary {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, var(--dsw-alias-bg-layer-1));
+}
+.dsh-nw-config-button-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, var(--dsw-alias-bg-layer-1));
+}
+.dsh-nw-config-message {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--dsw-alias-label-tertiary);
+}
+.dsh-nw-config-message[data-tone='ok'] {
+  color: var(--dsw-alias-state-success-primary);
+}
+.dsh-nw-config-message[data-tone='error'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+.dsh-nw-config-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--dsw-alias-label-tertiary);
+}
 `;
 
 function getLocale() {
@@ -525,6 +665,150 @@ return {
       const dispose = patchNativeEntry(ctx, 'conversation.hero.workspace', function (entry) {
         return wrapWorkspacePickerEntry(entry, navigation, ui);
       });
+      disposers.push(dispose);
+      return dispose;
+    });
+
+    // Configuration form for the volatile `directory` field. The Plugins page
+    // renders it on the component row's detail page and inline on the bundle
+    // page; the shared settings service owns the writes.
+    let configForms = typeof ctx.get === 'function' ? ctx.get('configForms') : undefined;
+    if (!configForms && typeof ctx.inject === 'function') {
+      ctx.inject(['configForms'], function (subCtx) { configForms = subCtx.configForms; });
+    }
+
+    function formController() {
+      if (!configForms || typeof configForms.get !== 'function') return undefined;
+      try {
+        const described = typeof configForms.describe === 'function' ? configForms.describe() : undefined;
+        const namespaces = (described && described.getSnapshot && described.getSnapshot().view
+          && described.getSnapshot().view.namespaces) || [];
+        const present = namespaces.some(function (row) { return row && row.ns === ENTRY_ID; });
+        if (!present) return undefined;
+        const controller = configForms.get(ENTRY_ID);
+        return controller && typeof controller.getSnapshot === 'function' ? controller : undefined;
+      } catch (_) {
+        return undefined;
+      }
+    }
+
+    const DirectoryConfigPage = function DirectoryConfigPage() {
+      const text = FORM_TEXT[getLocale()];
+      const controller = formController();
+      const readValue = function () {
+        try {
+          const value = controller && controller.getSnapshot().value
+            && controller.getSnapshot().value.directory;
+          return typeof value === 'string' ? value : '';
+        } catch (_) {
+          return '';
+        }
+      };
+      const [draft, setDraft] = React.useState(readValue);
+      const [dirty, setDirty] = React.useState(false);
+      const [busy, setBusy] = React.useState(false);
+      const [message, setMessage] = React.useState(null);
+      const [, setTick] = React.useState(0);
+
+      React.useEffect(function () {
+        if (!controller || typeof controller.subscribe !== 'function') return undefined;
+        return controller.subscribe(function () { setTick(function (count) { return count + 1; }); });
+      }, [controller]);
+
+      const current = readValue();
+      React.useEffect(function () {
+        if (!dirty) setDraft(current);
+      }, [current, dirty]);
+
+      const write = async function (ops) {
+        if (!controller) {
+          setMessage({ kind: 'error', text: text.unavailable });
+          return;
+        }
+        setBusy(true);
+        try {
+          const accepted = await controller.mutate(ops);
+          setDirty(false);
+          setMessage(accepted
+            ? { kind: 'ok', text: text.saved }
+            : { kind: 'error', text: text.conflict });
+        } catch (error) {
+          setMessage({ kind: 'error', text: error && error.message ? String(error.message) : String(error) });
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const save = function () {
+        const value = draft.trim();
+        if (value !== '' && !isAbsoluteCandidate(value)) {
+          setMessage({ kind: 'error', text: text.invalid });
+          return;
+        }
+        setMessage(null);
+        return write([{ op: 'set', path: ['directory'], value: value }]);
+      };
+
+      const clear = function () {
+        setMessage(null);
+        setDraft('');
+        setDirty(false);
+        return write([{ op: 'unset', path: ['directory'] }]);
+      };
+
+      if (!controller) {
+        return React.createElement('p', { className: 'dsh-nw-config-hint' }, text.unavailable);
+      }
+      return React.createElement('div', { className: 'dsh-nw-config' },
+        React.createElement('p', { className: 'dsh-nw-config-title' }, text.title),
+        React.createElement('input', {
+          type: 'text',
+          className: 'dsh-nw-config-input',
+          value: draft,
+          disabled: busy,
+          placeholder: text.placeholder,
+          onChange: function (event) {
+            setDraft(event.target.value);
+            setDirty(true);
+            setMessage(null);
+          },
+        }),
+        React.createElement('div', { className: 'dsh-nw-config-actions' },
+          React.createElement('button', {
+            type: 'button',
+            className: 'dsh-nw-config-button dsh-nw-config-button-primary',
+            disabled: busy,
+            onClick: save,
+          }, busy ? text.saving : text.save),
+          React.createElement('button', {
+            type: 'button',
+            className: 'dsh-nw-config-button',
+            disabled: busy,
+            onClick: clear,
+          }, text.clear),
+        ),
+        message === null ? null : React.createElement('p', {
+          role: 'status',
+          className: 'dsh-nw-config-message',
+          'data-tone': message.kind,
+        }, message.text),
+        React.createElement('p', { className: 'dsh-nw-config-hint' }, text.hint),
+      );
+    };
+
+    ctx.slots.inject('plugins.row.config', function () {
+      const dispose = ctx.slots.register(
+        { name: 'plugins.row.config', key: ROW_CONFIG_KEY },
+        DirectoryConfigPage,
+      );
+      disposers.push(dispose);
+      return dispose;
+    });
+    ctx.slots.inject('plugins.bundle.config', function () {
+      const dispose = ctx.slots.register(
+        { name: 'plugins.bundle.config', key: PACKAGE_NAME },
+        DirectoryConfigPage,
+      );
       disposers.push(dispose);
       return dispose;
     });
