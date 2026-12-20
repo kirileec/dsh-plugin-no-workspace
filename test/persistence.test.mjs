@@ -36,3 +36,12 @@ test('failed materialization does not report a successfully created durable sess
     sessionPersistence: { ensureMaterialized: async () => { throw new Error('disk failed'); } },
   }), /disk failed/);
 });
+
+test('standalone creation uses the Agent registry when SessionStore.create is absent', async () => {
+  let received;
+  const result = await createStandaloneSession({
+    agents: { async create(options) { received = options; return { agent: { id: options.sessionId } }; } },
+  }, { sessionId: 'via-agents', cwd: '/qa', agentPreset: 'qa-preset' });
+  assert.deepEqual(received, { sessionId: 'via-agents', meta: { cwd: '/qa', agentPreset: 'qa-preset' } });
+  assert.deepEqual(result, { ok: true, sessionId: 'via-agents' });
+});
