@@ -1,10 +1,10 @@
 import test, { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { isAbsolute, join, relative } from 'node:path';
 import {
   name,
   inject,
@@ -12,6 +12,13 @@ import {
   detachSessionFromWorkspaces,
   createStandaloneSession,
 } from '../lib/index.js';
+
+// Chats without a workspace get a folder under the DSH home: never create it
+// in the real ~/.dsh of whoever runs the tests.
+const testHome = mkdtempSync(join(tmpdir(), 'no-workspace-test-home-'));
+process.env.DSH_HOME = testHome;
+process.on('exit', () => rmSync(testHome, { recursive: true, force: true }));
+const standaloneFolder = join(testHome, 'data', 'no-workspace');
 
 // Helper to spin up an HTTP server with the plugin handler captured from apply(ctx)
 function createTestServer(ctxOverrides = {}) {
@@ -885,6 +892,52 @@ describe('Robustness & Security QA Suite: dsh-plugin-no-workspace', () => {
       assert.equal('agentPreset' in createdMeta, false);
     });
 
+    // Issue #7: the account home holds the temp folder, and DSH's Windows
+    // sandbox will not run a command whose working folder contains it.
+    it('runs a chat without a workspace in its own folder, never the account home', async () => {
+      const created = [];
+      const ctx = { sessionController: { async create(options) { created.push(options); return { sessionId: options.sessionId }; } } };
+      rmSync(standaloneFolder, { recursive: true, force: true });
+      await createStandaloneSession(ctx);
+      await createStandaloneSession(ctx);
+      assert.deepEqual(created.map(options => options.cwd), [standaloneFolder, standaloneFolder], 'one stable folder');
+      assert.ok(existsSync(standaloneFolder), 'made before DSH resolves the path');
+      assert.notEqual(created[0].cwd, homedir());
+      const toTemp = relative(realpathSync.native(standaloneFolder), realpathSync.native(tmpdir()));
+      assert.ok(toTemp.startsWith('..') || isAbsolute(toTemp), 'the temp folder is outside the working folder');
+    });
+
+    it('takes the folder from the host DSH home', async () => {
+      let cwd;
+      const hostHome = join(testHome, 'host-home');
+      const ctx = {
+        get: key => key === 'dshHomePath' ? (...segments) => join(hostHome, ...segments) : undefined,
+        sessionController: { async create(options) { cwd = options.cwd; return { sessionId: options.sessionId }; } },
+      };
+      await createStandaloneSession(ctx);
+      assert.equal(cwd, join(hostHome, 'data', 'no-workspace'));
+      assert.ok(existsSync(cwd));
+    });
+
+    it('moves beside the folder when TEMP is set inside it', async () => {
+      const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP, TMPDIR: process.env.TMPDIR };
+      const temp = join(standaloneFolder, 'temp');
+      mkdirSync(temp, { recursive: true });
+      try {
+        process.env.TEMP = process.env.TMP = process.env.TMPDIR = temp;
+        assert.equal(tmpdir(), temp);
+        let cwd;
+        await createStandaloneSession({ sessionController: { async create(options) { cwd = options.cwd; return { sessionId: options.sessionId }; } } });
+        assert.equal(cwd, `${standaloneFolder}-chats`);
+        assert.ok(existsSync(cwd));
+      } finally {
+        for (const [key, value] of Object.entries(saved)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+    });
+
     it('preserves explicitly provided custom sessionId', async () => {
       let createdId = null;
       const ctx = {
@@ -1086,4 +1139,3 @@ describe('Robustness & Security QA Suite: dsh-plugin-no-workspace', () => {
     });
   });
 });
-
